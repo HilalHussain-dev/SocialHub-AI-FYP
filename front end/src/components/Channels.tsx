@@ -15,6 +15,7 @@ import { SiThreads } from 'react-icons/si';
 import { connectFacebook } from '../lib/facebook';
 import { connectInstagram } from '../lib/instagram';
 import { connectTikTok } from '../lib/tiktok';
+import { connectThreads } from '../lib/threads';
 
 const CHANNELS = [
   {
@@ -91,11 +92,14 @@ export function Channels({ onSelectChannel }: ChannelsProps) {
             const isFacebook = ch.name === 'Facebook';
             const isInstagram = ch.name === 'Instagram';
             const isTikTok = ch.name === 'TikTok';
-            const isInteractive = isFacebook || isInstagram || isTikTok;
+            const isThreads = ch.name === 'Threads';
+            const isInteractive = isFacebook || isInstagram || isTikTok || isThreads;
 
             const handleClick = () => {
               if (onSelectChannel) {
                 onSelectChannel(ch.name);
+              } else if (isThreads) {
+                connectThreads();
               } else if (isTikTok) {
                 connectTikTok();
               } else if (isFacebook) {
