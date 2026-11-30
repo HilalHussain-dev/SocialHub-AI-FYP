@@ -125,3 +125,22 @@ CREATE TABLE IF NOT EXISTS tiktok_accounts (
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS threads_accounts (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    threads_user_id TEXT NOT NULL,
+    username TEXT NOT NULL,
+    name TEXT,
+    profile_picture_url TEXT,
+    biography TEXT,
+    access_token TEXT NOT NULL,
+    token_type TEXT DEFAULT 'bearer',
+    token_expires_at TIMESTAMP,
+    scope TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(user_id, threads_user_id),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+

@@ -49,7 +49,7 @@ export default function App() {
       }
 
       // OAuth callbacks always require dashboard view
-      if (p === '/facebook/callback' || p === '/instagram/callback' || p === '/pinterest/callback' || p === '/linkedin/callback' || p === '/tiktok/callback') {
+      if (p === '/facebook/callback' || p === '/instagram/callback' || p === '/pinterest/callback' || p === '/linkedin/callback' || p === '/tiktok/callback' || p === '/threads/callback') {
         return 'dashboard';
       }
 
@@ -85,6 +85,7 @@ export default function App() {
 
   // Trigger to reload channels inside dashboard without page reload
   const [channelRefreshKey, setChannelRefreshKey] = useState(0);
+  const [oauthFeedback, setOauthFeedback] = useState<{ type: 'success' | 'error'; platform: string; message: string } | null>(null);
 
   // Listen to navigation events
   useEffect(() => {
@@ -102,7 +103,8 @@ export default function App() {
         p === '/instagram/callback' ||
         p === '/pinterest/callback' ||
         p === '/linkedin/callback' ||
-        p === '/tiktok/callback'
+        p === '/tiktok/callback' ||
+        p === '/threads/callback'
       ) {
         setView('dashboard');
       } else if (
@@ -192,29 +194,46 @@ export default function App() {
     checkSession();
   }, []);
 
-  // Handle OAuth Callbacks (/facebook/callback, /instagram/callback, /pinterest/callback, /linkedin/callback, or /tiktok/callback)
+  // Handle OAuth Callbacks (/facebook/callback, /instagram/callback, /pinterest/callback, /linkedin/callback, /tiktok/callback, or /threads/callback)
   useEffect(() => {
-    const isCallback = currentPath === '/facebook/callback' || currentPath === '/instagram/callback' || currentPath === '/pinterest/callback' || currentPath === '/linkedin/callback' || currentPath === '/tiktok/callback' || window.location.pathname === '/facebook/callback' || window.location.pathname === '/instagram/callback' || window.location.pathname === '/pinterest/callback' || window.location.pathname === '/linkedin/callback' || window.location.pathname === '/tiktok/callback';
+    const isCallback = currentPath === '/facebook/callback' || currentPath === '/instagram/callback' || currentPath === '/pinterest/callback' || currentPath === '/linkedin/callback' || currentPath === '/tiktok/callback' || currentPath === '/threads/callback' || window.location.pathname === '/facebook/callback' || window.location.pathname === '/instagram/callback' || window.location.pathname === '/pinterest/callback' || window.location.pathname === '/linkedin/callback' || window.location.pathname === '/tiktok/callback' || window.location.pathname === '/threads/callback';
 
     if (isCallback) {
       const params = new URLSearchParams(window.location.search);
       const pendingKey = params.get('pending');
-      const platform = params.get('platform') as 'facebook' | 'instagram' | 'pinterest' | 'linkedin' | 'tiktok' | null;
+      const platform = params.get('platform') as 'facebook' | 'instagram' | 'pinterest' | 'linkedin' | 'tiktok' | 'threads' | null;
       const error = params.get('error');
+      const success = params.get('success');
+      const username = params.get('username');
 
       // Always stay in dashboard view
       setView('dashboard');
       window.location.hash = '#dashboard';
 
       if (error) {
+        setOauthFeedback({
+          type: 'error',
+          platform: platform || 'oauth',
+          message: error,
+        });
         // Clean up URL and let dashboard handle error display
         window.history.replaceState({}, '', '/#dashboard');
         return;
       }
 
-      if (platform === 'pinterest' || platform === 'linkedin' || platform === 'tiktok') {
+      if (platform === 'pinterest' || platform === 'linkedin' || platform === 'tiktok' || platform === 'threads') {
         // Smoothly reload channels in dashboard
         setChannelRefreshKey((prev) => prev + 1);
+        if (success === 'true') {
+          const label = platform.charAt(0).toUpperCase() + platform.slice(1);
+          setOauthFeedback({
+            type: 'success',
+            platform,
+            message: username
+              ? `${label} account @${username} connected successfully!`
+              : `${label} account connected successfully!`,
+          });
+        }
       }
 
       if (pendingKey && platform) {
@@ -310,6 +329,8 @@ export default function App() {
           }}
           apiUrl={API_URL}
           refreshTrigger={channelRefreshKey}
+          oauthFeedback={oauthFeedback}
+          onClearOauthFeedback={() => setOauthFeedback(null)}
         />
         <AccountPickerModal
           isOpen={pickerOpen}

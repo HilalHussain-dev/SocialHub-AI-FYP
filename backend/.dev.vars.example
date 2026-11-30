@@ -40,3 +40,10 @@ TIKTOK_REDIRECT_URI=http://localhost:8787/api/tiktok/callback
 TIKTOK_USE_SANDBOX=false
 TIKTOK_SCOPES=user.info.basic,video.publish,video.upload
 
+# Threads App Credentials (from developers.facebook.com -> Threads API)
+THREADS_APP_ID=
+THREADS_APP_SECRET=
+THREADS_REDIRECT_URI=http://localhost:8787/api/threads/callback
+THREADS_SCOPES=threads_basic,threads_content_publish
+
+

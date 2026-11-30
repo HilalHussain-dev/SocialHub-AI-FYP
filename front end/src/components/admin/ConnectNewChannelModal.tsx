@@ -59,6 +59,17 @@ export interface TikTokAccount {
   avatar_url?: string;
 }
 
+export interface ThreadsAccount {
+  id?: string;
+  threads_user_id?: string;
+  username: string;
+  name?: string;
+  profile_picture_url?: string;
+  biography?: string;
+  token_expires_at?: string;
+  is_token_expired?: boolean;
+}
+
 interface ConnectNewChannelModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -68,7 +79,9 @@ interface ConnectNewChannelModalProps {
   pinterestAccounts?: PinterestAccount[];
   linkedinAccounts?: LinkedInAccount[];
   tiktokAccounts?: TikTokAccount[];
+  threadsAccounts?: ThreadsAccount[];
   onChannelConnected?: () => void;
+  onDisconnectThreads?: (accountId?: string) => Promise<void> | void;
 }
 
 export function ConnectNewChannelModal({
@@ -80,7 +93,9 @@ export function ConnectNewChannelModal({
   pinterestAccounts = [],
   linkedinAccounts = [],
   tiktokAccounts = [],
+  threadsAccounts = [],
   onChannelConnected,
+  onDisconnectThreads,
 }: ConnectNewChannelModalProps) {
   const [requestChannelOpen, setRequestChannelOpen] = useState(false);
   const [requestedChannelName, setRequestedChannelName] = useState('');
@@ -93,7 +108,10 @@ export function ConnectNewChannelModal({
   const [pinSwitcherOpen, setPinSwitcherOpen] = useState(false);
   const [linkedinSwitcherOpen, setLinkedinSwitcherOpen] = useState(false);
   const [tiktokSwitcherOpen, setTiktokSwitcherOpen] = useState(false);
+  const [threadsSwitcherOpen, setThreadsSwitcherOpen] = useState(false);
   const [activatingId, setActivatingId] = useState<string | null>(null);
+  const [disconnectingThreadsId, setDisconnectingThreadsId] = useState<string | null>(null);
+  const [threadsModalError, setThreadsModalError] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
@@ -102,6 +120,7 @@ export function ConnectNewChannelModal({
   const isPinConnected = pinterestAccounts.length > 0;
   const isLinkedInConnected = linkedinAccounts.length > 0;
   const isTikTokConnected = tiktokAccounts.length > 0;
+  const isThreadsConnected = threadsAccounts.length > 0;
 
   const handleSelectChannel = (channelId: string) => {
     switch (channelId) {
@@ -138,6 +157,14 @@ export function ConnectNewChannelModal({
           setTiktokSwitcherOpen(true);
         } else {
           window.location.href = `${apiUrl}/api/auth/tiktok/connect`;
+        }
+        break;
+      case 'threads':
+        if (threadsAccounts.length > 0) {
+          setThreadsModalError(null);
+          setThreadsSwitcherOpen(true);
+        } else {
+          window.location.href = `${apiUrl}/api/auth/threads/connect`;
         }
         break;
       case 'request':
@@ -258,6 +285,58 @@ export function ConnectNewChannelModal({
     }
   };
 
+  const handleActivateThreadsAccount = async (accountId: string) => {
+    setActivatingId(accountId);
+    setThreadsModalError(null);
+    try {
+      const res = await fetch(`${apiUrl}/api/threads/accounts/activate`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accountId }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Failed to switch Threads account.');
+      }
+      if (onChannelConnected) onChannelConnected();
+      setThreadsSwitcherOpen(false);
+    } catch (err: any) {
+      setThreadsModalError(err.message || 'Error activating Threads account.');
+    } finally {
+      setActivatingId(null);
+    }
+  };
+
+  const handleDisconnectThreadsInModal = async (accountId: string) => {
+    setThreadsModalError(null);
+    setDisconnectingThreadsId(accountId);
+    try {
+      if (onDisconnectThreads) {
+        await onDisconnectThreads(accountId);
+      } else {
+        const res = await fetch(`${apiUrl}/api/threads/disconnect`, {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ accountId }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.success) {
+          throw new Error(data.error || 'Failed to disconnect Threads account.');
+        }
+        if (onChannelConnected) onChannelConnected();
+      }
+      if (threadsAccounts.length <= 1) {
+        setThreadsSwitcherOpen(false);
+      }
+    } catch (err: any) {
+      setThreadsModalError(err.message || 'Failed to disconnect Threads account.');
+    } finally {
+      setDisconnectingThreadsId(null);
+    }
+  };
+
   const handleRequestSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!requestedChannelName.trim()) return;
@@ -285,6 +364,8 @@ export function ConnectNewChannelModal({
       desc: 'Profile',
       icon: <SiThreads className="w-5 h-5 text-white" />,
       colorBg: 'bg-black text-white',
+      connected: isThreadsConnected,
+      connectedLabel: isThreadsConnected ? `@${threadsAccounts[0]?.username}` : undefined,
     },
     {
       id: 'linkedin',
@@ -423,6 +504,11 @@ export function ConnectNewChannelModal({
                     {((channel.id === 'facebook' && fbPages.length > 1) || (channel.id === 'instagram' && igAccounts.length > 1) || (channel.id === 'pinterest' && pinterestAccounts.length > 1) || (channel.id === 'linkedin' && linkedinAccounts.length > 1)) && (
                       <span className="text-[10px] text-blue-600 font-semibold hover:underline">
                         Switch active ({channel.id === 'facebook' ? fbPages.length : (channel.id === 'instagram' ? igAccounts.length : (channel.id === 'pinterest' ? pinterestAccounts.length : linkedinAccounts.length))} available)
+                      </span>
+                    )}
+                    {channel.id === 'threads' && threadsAccounts.length > 0 && (
+                      <span className="text-[10px] text-blue-600 font-semibold hover:underline">
+                        {threadsAccounts.length > 1 ? `Manage / Switch (${threadsAccounts.length})` : 'Manage / Disconnect'}
                       </span>
                     )}
 
@@ -867,6 +953,126 @@ export function ConnectNewChannelModal({
               >
                 <Plus className="w-3.5 h-3.5" />
                 Connect / Authorize more accounts with TikTok
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Threads Account Switcher / Manager Modal */}
+      {threadsSwitcherOpen && (
+        <div
+          className="fixed inset-0 z-[130] flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs"
+          onClick={() => setThreadsSwitcherOpen(false)}
+        >
+          <div
+            className="bg-white w-full max-w-md rounded-3xl p-6 shadow-2xl border border-gray-200 space-y-4 animate-scale-up"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-black text-white flex items-center justify-center">
+                  <SiThreads className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-sm text-gray-900">Threads Accounts</h3>
+                  <p className="text-[11px] text-gray-400">Manage connected Threads profiles</p>
+                </div>
+              </div>
+              <button onClick={() => setThreadsSwitcherOpen(false)} className="text-gray-400 hover:text-gray-600 p-1 cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {threadsModalError && (
+              <div className="p-2.5 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl text-xs font-medium">
+                {threadsModalError}
+              </div>
+            )}
+
+            {/* List of Threads Accounts */}
+            <div className="max-h-60 overflow-y-auto space-y-2 py-1">
+              {threadsAccounts.map((account, idx) => {
+                const accountId = account.threads_user_id || account.id || '';
+                const isActive = idx === 0;
+                const isActivating = activatingId === accountId;
+                const isDisconnecting = disconnectingThreadsId === accountId;
+
+                return (
+                  <div
+                    key={accountId || idx}
+                    className={`w-full flex items-center justify-between p-3 rounded-xl border text-left transition ${
+                      isActive
+                        ? 'border-emerald-500 bg-emerald-50/50 text-emerald-950'
+                        : 'border-gray-200 hover:border-gray-400 hover:bg-gray-50/50 text-gray-800'
+                    }`}
+                  >
+                    <div
+                      onClick={() => {
+                        if (!isActive && !isActivating) handleActivateThreadsAccount(accountId);
+                      }}
+                      className={`flex items-center gap-3 min-w-0 flex-1 ${!isActive ? 'cursor-pointer' : ''}`}
+                    >
+                      {account.profile_picture_url ? (
+                        <img
+                          src={account.profile_picture_url}
+                          alt={account.username}
+                          className="w-8 h-8 rounded-full object-cover shrink-0 border border-gray-200"
+                        />
+                      ) : (
+                        <div className="w-8 h-8 rounded-lg bg-black text-white flex items-center justify-center font-bold text-xs shrink-0">
+                          <SiThreads className="w-4 h-4" />
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold truncate">@{account.username}</p>
+                        {account.name && <p className="text-[10px] text-gray-500 truncate">{account.name}</p>}
+                        {account.is_token_expired && (
+                          <p className="text-[10px] text-rose-600 font-semibold">Token expired — reconnect</p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="shrink-0 ml-2 flex items-center gap-2">
+                      {isActivating ? (
+                        <Loader2 className="w-4 h-4 text-black animate-spin" />
+                      ) : isActive ? (
+                        <span className="inline-flex items-center gap-1 text-[10px] text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full font-bold">
+                          <Check className="w-3 h-3" /> Active
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => handleActivateThreadsAccount(accountId)}
+                          className="text-[11px] text-black font-semibold hover:underline cursor-pointer"
+                        >
+                          Select
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={isDisconnecting}
+                        onClick={() => handleDisconnectThreadsInModal(accountId)}
+                        className="text-[11px] text-rose-600 hover:text-rose-700 font-semibold px-2 py-1 rounded-lg hover:bg-rose-50 transition cursor-pointer disabled:opacity-50"
+                      >
+                        {isDisconnecting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Disconnect'}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Action buttons */}
+            <div className="border-t border-gray-100 pt-3 flex flex-col gap-2">
+              <button
+                onClick={() => {
+                  window.location.href = `${apiUrl}/api/auth/threads/connect`;
+                }}
+                className="w-full py-2 px-3 border border-gray-200 hover:bg-gray-50 text-gray-700 font-medium text-xs rounded-xl flex items-center justify-center gap-1.5 transition cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Connect / Authorize another Threads account
               </button>
             </div>
           </div>

@@ -25,7 +25,7 @@ import {
   Info
 } from 'lucide-react';
 import { FaFacebook, FaInstagram, FaLinkedinIn, FaThreads, FaPinterestP, FaTiktok } from 'react-icons/fa6';
-import { ConnectNewChannelModal, type PinterestAccount, type TikTokAccount } from './ConnectNewChannelModal';
+import { ConnectNewChannelModal, type PinterestAccount, type TikTokAccount, type ThreadsAccount } from './ConnectNewChannelModal';
 
 interface BufferDashboardProps {
   user: { id: string; email: string; name?: string };
@@ -33,6 +33,8 @@ interface BufferDashboardProps {
   onGoToLanding: () => void;
   apiUrl: string;
   refreshTrigger?: number;
+  oauthFeedback?: { type: 'success' | 'error'; platform: string; message: string } | null;
+  onClearOauthFeedback?: () => void;
 }
 
 interface FacebookPage {
@@ -77,7 +79,7 @@ interface PostRecord {
   status: string;
 }
 
-export function BufferDashboard({ user, onLogout, onGoToLanding, apiUrl, refreshTrigger }: BufferDashboardProps) {
+export function BufferDashboard({ user, onLogout, onGoToLanding, apiUrl, refreshTrigger, oauthFeedback, onClearOauthFeedback }: BufferDashboardProps) {
   // Navigation tab state
   const [activeNav, setActiveNav] = useState<'home' | 'create' | 'publish' | 'community' | 'insights'>('home');
 
@@ -88,6 +90,7 @@ export function BufferDashboard({ user, onLogout, onGoToLanding, apiUrl, refresh
   const [pinterestBoards, setPinterestBoards] = useState<PinterestBoard[]>([]);
   const [linkedinAccounts, setLinkedinAccounts] = useState<LinkedInAccount[]>([]);
   const [tiktokAccounts, setTiktokAccounts] = useState<TikTokAccount[]>([]);
+  const [threadsAccounts, setThreadsAccounts] = useState<ThreadsAccount[]>([]);
   const [loadingChannels, setLoadingChannels] = useState(false);
 
   // Post history
@@ -105,12 +108,15 @@ export function BufferDashboard({ user, onLogout, onGoToLanding, apiUrl, refresh
   const [postToPinterest, setPostToPinterest] = useState(false);
   const [postToLinkedIn, setPostToLinkedIn] = useState(false);
   const [postToTikTok, setPostToTikTok] = useState(false);
+  const [postToThreads, setPostToThreads] = useState(false);
   const [selectedFbPageId, setSelectedFbPageId] = useState<string>('');
   const [selectedIgAccountId, setSelectedIgAccountId] = useState<string>('');
   const [selectedPinAccountId, setSelectedPinAccountId] = useState<string>('');
   const [selectedPinBoardId, setSelectedPinBoardId] = useState<string>('');
   const [selectedLinkedInAccountId, setSelectedLinkedInAccountId] = useState<string>('');
   const [selectedTikTokAccountId, setSelectedTikTokAccountId] = useState<string>('');
+  const [selectedThreadsAccountId, setSelectedThreadsAccountId] = useState<string>('');
+  const [disconnectingThreads, setDisconnectingThreads] = useState(false);
   const [tiktokPrivacyLevel, setTiktokPrivacyLevel] = useState<'PUBLIC_TO_EVERYONE' | 'MUTUAL_FOLLOW_FRIENDS' | 'SELF_ONLY'>('PUBLIC_TO_EVERYONE');
   const [tiktokIsDraft, setTiktokIsDraft] = useState(false);
   const [tiktokAllowComment, setTiktokAllowComment] = useState(true);
@@ -133,12 +139,13 @@ export function BufferDashboard({ user, onLogout, onGoToLanding, apiUrl, refresh
   const loadChannels = async () => {
     setLoadingChannels(true);
     try {
-      const [fbRes, igRes, pinRes, liRes, ttRes] = await Promise.all([
+      const [fbRes, igRes, pinRes, liRes, ttRes, thRes] = await Promise.all([
         fetch(`${apiUrl}/api/facebook/pages?_t=${Date.now()}`, { credentials: 'include', cache: 'no-store' }),
         fetch(`${apiUrl}/api/instagram/accounts?_t=${Date.now()}`, { credentials: 'include', cache: 'no-store' }),
         fetch(`${apiUrl}/api/pinterest/accounts?_t=${Date.now()}`, { credentials: 'include', cache: 'no-store' }),
         fetch(`${apiUrl}/api/linkedin/accounts?_t=${Date.now()}`, { credentials: 'include', cache: 'no-store' }),
         fetch(`${apiUrl}/api/tiktok/accounts?_t=${Date.now()}`, { credentials: 'include', cache: 'no-store' }),
+        fetch(`${apiUrl}/api/threads/accounts?_t=${Date.now()}`, { credentials: 'include', cache: 'no-store' }),
       ]);
 
       if (fbRes.ok) {
@@ -196,6 +203,17 @@ export function BufferDashboard({ user, onLogout, onGoToLanding, apiUrl, refresh
         setTiktokAccounts(accounts);
         if (accounts.length > 0) setSelectedTikTokAccountId(accounts[0].open_id || accounts[0].id || '');
       }
+
+      if (thRes.ok) {
+        const thData = await thRes.json();
+        const accounts = thData.accounts || [];
+        setThreadsAccounts(accounts);
+        if (accounts.length > 0) {
+          setSelectedThreadsAccountId(accounts[0].threads_user_id || accounts[0].id || '');
+        } else {
+          setSelectedThreadsAccountId('');
+        }
+      }
     } catch (e) {
       console.error('Error fetching channels:', e);
     } finally {
@@ -218,6 +236,31 @@ export function BufferDashboard({ user, onLogout, onGoToLanding, apiUrl, refresh
       }
     } catch (err) {
       console.error('Error disconnecting TikTok:', err);
+    }
+  };
+
+  const handleDisconnectThreads = async (accountId?: string) => {
+    if (!confirm('Are you sure you want to disconnect this Threads account?')) return;
+    setDisconnectingThreads(true);
+    try {
+      const targetId = accountId || selectedThreadsAccountId || threadsAccounts[0]?.threads_user_id || threadsAccounts[0]?.id;
+      const res = await fetch(`${apiUrl}/api/threads/disconnect`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accountId: targetId }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Failed to disconnect Threads account.');
+      }
+      await loadChannels();
+    } catch (err: any) {
+      console.error('Error disconnecting Threads:', err);
+      setPublishError(err.message || 'Failed to disconnect Threads account.');
+      throw err;
+    } finally {
+      setDisconnectingThreads(false);
     }
   };
 
@@ -257,8 +300,8 @@ export function BufferDashboard({ user, onLogout, onGoToLanding, apiUrl, refresh
     refreshTikTokStatus();
   }, [refreshTrigger]);
 
-  // Calculate connected channels count out of 5
-  const connectedCount = (fbPages.length > 0 ? 1 : 0) + (igAccounts.length > 0 ? 1 : 0) + (pinterestAccounts.length > 0 ? 1 : 0) + (linkedinAccounts.length > 0 ? 1 : 0) + (tiktokAccounts.length > 0 ? 1 : 0);
+  // Calculate connected channels count out of 6
+  const connectedCount = (fbPages.length > 0 ? 1 : 0) + (igAccounts.length > 0 ? 1 : 0) + (pinterestAccounts.length > 0 ? 1 : 0) + (linkedinAccounts.length > 0 ? 1 : 0) + (tiktokAccounts.length > 0 ? 1 : 0) + (threadsAccounts.length > 0 ? 1 : 0);
 
   // File selection
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -309,8 +352,8 @@ export function BufferDashboard({ user, onLogout, onGoToLanding, apiUrl, refresh
     setPublishError(null);
     setPublishSuccess(null);
 
-    if (!postToFb && !postToIg && !postToPinterest && !postToLinkedIn && !postToTikTok) {
-      setPublishError('Please select at least one channel (Facebook, Instagram, Pinterest, LinkedIn, or TikTok).');
+    if (!postToFb && !postToIg && !postToPinterest && !postToLinkedIn && !postToTikTok && !postToThreads) {
+      setPublishError('Please select at least one channel (Facebook, Instagram, Pinterest, LinkedIn, TikTok, or Threads).');
       return;
     }
 
@@ -329,7 +372,12 @@ export function BufferDashboard({ user, onLogout, onGoToLanding, apiUrl, refresh
       return;
     }
 
-    if ((postToFb || postToPinterest || postToLinkedIn) && !postText.trim() && !imageFile && !imageUrl.trim()) {
+    if (postToThreads && postText.trim().length > 500) {
+      setPublishError(`Threads posts cannot exceed 500 characters (currently ${postText.trim().length}).`);
+      return;
+    }
+
+    if ((postToFb || postToPinterest || postToLinkedIn || postToThreads) && !postText.trim() && !imageFile && !imageUrl.trim()) {
       setPublishError('Please enter some text or attach an image/video.');
       return;
     }
@@ -543,6 +591,41 @@ export function BufferDashboard({ user, onLogout, onGoToLanding, apiUrl, refresh
         messages.push(`TikTok: ${ttData.isDraft ? 'Saved to drafts!' : 'Published successfully!'} (ID: ${ttData.postId})`);
       }
 
+      // Threads Publish
+      if (postToThreads) {
+        const targetThreadsId = selectedThreadsAccountId || threadsAccounts[0]?.threads_user_id || threadsAccounts[0]?.id;
+
+        if (!targetThreadsId && threadsAccounts.length === 0) {
+          throw new Error('Please connect a Threads account first.');
+        }
+
+        let thRes: Response;
+        if (imageFile) {
+          const formData = new FormData();
+          if (targetThreadsId) formData.append('accountId', targetThreadsId);
+          formData.append('text', postText.trim());
+          formData.append('image', imageFile);
+          thRes = await fetch(`${apiUrl}/api/auth/threads/post`, { method: 'POST', body: formData, credentials: 'include' });
+        } else {
+          thRes = await fetch(`${apiUrl}/api/auth/threads/post`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify({
+              accountId: targetThreadsId,
+              text: postText.trim(),
+              imageUrl: imageUrl.trim() || undefined,
+            }),
+          });
+        }
+
+        const thData = await thRes.json();
+        if (!thRes.ok || !thData.success) {
+          throw new Error(thData.error || 'Failed to publish post to Threads.');
+        }
+        messages.push(`Threads: Published successfully! (ID: ${thData.postId})`);
+      }
+
       setPublishSuccess(messages.join(' • '));
       setPostText('');
       setPinTitle('');
@@ -692,8 +775,10 @@ export function BufferDashboard({ user, onLogout, onGoToLanding, apiUrl, refresh
               {/* Threads */}
               <button 
                 onClick={() => setChannelModalOpen(true)}
-                title="Connect Threads"
-                className="w-7 h-7 rounded-lg bg-black text-white flex items-center justify-center text-xs opacity-80 hover:opacity-100 cursor-pointer"
+                title={threadsAccounts.length > 0 ? `Connected: @${threadsAccounts[0].username}` : "Connect Threads"}
+                className={`w-7 h-7 rounded-lg flex items-center justify-center text-white text-xs cursor-pointer transition ${
+                  threadsAccounts.length > 0 ? 'bg-black ring-2 ring-gray-400' : 'bg-gray-300 hover:bg-black'
+                }`}
               >
                 <FaThreads />
               </button>
@@ -766,12 +851,12 @@ export function BufferDashboard({ user, onLogout, onGoToLanding, apiUrl, refresh
                 <X className="w-3.5 h-3.5" />
               </button>
               <p className="text-xs font-semibold text-gray-800 mb-2">
-                {connectedCount}/5 channels connected
+                {connectedCount}/6 channels connected
               </p>
               <div className="w-full bg-gray-200 h-1.5 rounded-full overflow-hidden">
                 <div 
                   className="bg-[#a6e59a] h-full transition-all" 
-                  style={{ width: `${Math.min(100, (connectedCount / 5) * 100)}%` }} 
+                  style={{ width: `${Math.min(100, (connectedCount / 6) * 100)}%` }} 
                 />
               </div>
             </div>
@@ -853,6 +938,36 @@ export function BufferDashboard({ user, onLogout, onGoToLanding, apiUrl, refresh
               <MessageSquare className="w-5 h-5" />
             </div>
           </div>
+
+          {/* OAuth Feedback Banner */}
+          {oauthFeedback && (
+            <div
+              className={`rounded-2xl border px-4 py-3 flex items-center justify-between text-xs font-semibold ${
+                oauthFeedback.type === 'error'
+                  ? 'bg-rose-50 border-rose-200 text-rose-800'
+                  : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                {oauthFeedback.type === 'error' ? (
+                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                ) : (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                )}
+                <span>{oauthFeedback.message}</span>
+              </div>
+              {onClearOauthFeedback && (
+                <button
+                  type="button"
+                  onClick={onClearOauthFeedback}
+                  className="text-gray-500 hover:text-gray-800 p-1 cursor-pointer"
+                  aria-label="Dismiss notification"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+          )}
 
           {/* Top Stats Card (Matching Screenshot exactly) */}
           <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden shadow-sm">
@@ -1018,10 +1133,11 @@ export function BufferDashboard({ user, onLogout, onGoToLanding, apiUrl, refresh
                             p.channel === 'pinterest' ? 'bg-[#E60023]' :
                             p.channel === 'linkedin' ? 'bg-[#0A66C2]' :
                             p.channel === 'tiktok' ? 'bg-black' :
+                            p.channel === 'threads' ? 'bg-neutral-900' :
                             'bg-[#1877F2]'
                           }`} />
 
-                          <p className="font-semibold text-gray-800 line-clamp-1">{p.message || (p.channel === 'tiktok' ? 'TikTok Video' : 'Photo Post')}</p>
+                          <p className="font-semibold text-gray-800 line-clamp-1">{p.message || (p.channel === 'tiktok' ? 'TikTok Video' : p.channel === 'threads' ? 'Threads Post' : 'Photo Post')}</p>
                         </div>
                         <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
                           p.status === 'failed' ? 'text-rose-600 bg-rose-50' :
@@ -1145,6 +1261,17 @@ export function BufferDashboard({ user, onLogout, onGoToLanding, apiUrl, refresh
                   >
                     <FaTiktok className={postToTikTok ? 'text-white text-base shrink-0' : 'text-black text-base shrink-0'} />
                     <span className="text-xs">TikTok ({tiktokAccounts.length > 0 ? `@${tiktokAccounts[0]?.username || tiktokAccounts[0]?.display_name}` : 'Connect'})</span>
+                  </div>
+
+                  {/* Threads Pill */}
+                  <div
+                    onClick={() => setPostToThreads(!postToThreads)}
+                    className={`flex items-center gap-2 px-3.5 py-2 rounded-xl border-2 transition cursor-pointer ${
+                      postToThreads ? 'border-black bg-neutral-950 text-white font-bold' : 'border-gray-200 text-gray-500 hover:border-gray-300'
+                    }`}
+                  >
+                    <FaThreads className={postToThreads ? 'text-white text-base shrink-0' : 'text-black text-base shrink-0'} />
+                    <span className="text-xs">Threads ({threadsAccounts.length > 0 ? `@${threadsAccounts[0]?.username}` : 'Connect'})</span>
                   </div>
                 </div>
               </div>
@@ -1390,6 +1517,75 @@ export function BufferDashboard({ user, onLogout, onGoToLanding, apiUrl, refresh
                 </div>
               )}
 
+              {/* Threads Settings (Conditional) */}
+              {postToThreads && (
+                <div className="p-4 bg-neutral-900 text-white border border-neutral-800 rounded-2xl space-y-2.5 shadow-sm">
+                  <div className="flex items-center justify-between border-b border-neutral-800 pb-2">
+                    <span className="text-xs font-bold flex items-center gap-1.5">
+                      <FaThreads className="text-white" /> Threads Settings
+                    </span>
+                    <div className="flex items-center gap-3">
+                      <span className={`text-[11px] font-semibold ${postText.trim().length > 500 ? 'text-rose-400' : 'text-neutral-400'}`}>
+                        {postText.trim().length}/500 chars
+                      </span>
+                      {threadsAccounts.length > 0 && (
+                        <button
+                          type="button"
+                          disabled={disconnectingThreads}
+                          onClick={() => handleDisconnectThreads()}
+                          className="text-[11px] text-neutral-400 hover:text-rose-400 transition cursor-pointer disabled:opacity-50"
+                        >
+                          {disconnectingThreads ? 'Disconnecting...' : 'Disconnect'}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {threadsAccounts.length === 0 ? (
+                    <div className="flex items-center justify-between gap-2 text-xs text-neutral-300">
+                      <span>No Threads account connected yet.</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          window.location.href = `${apiUrl}/api/auth/threads/connect`;
+                        }}
+                        className="px-3 py-1 bg-white text-neutral-950 font-bold rounded-lg text-[11px] hover:bg-neutral-200 transition cursor-pointer shrink-0"
+                      >
+                        Connect Threads
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      {threadsAccounts.length > 1 ? (
+                        <div>
+                          <label className="block text-[11px] font-semibold text-neutral-300 mb-1">
+                            Publishing to:
+                          </label>
+                          <select
+                            value={selectedThreadsAccountId || (threadsAccounts[0]?.threads_user_id || '')}
+                            onChange={(e) => setSelectedThreadsAccountId(e.target.value)}
+                            className="w-full px-3 py-1.5 text-xs border border-neutral-700 rounded-xl bg-neutral-800 text-white focus:outline-none focus:ring-2 focus:ring-neutral-500"
+                          >
+                            {threadsAccounts.map((a) => (
+                              <option key={a.threads_user_id || a.id} value={a.threads_user_id || a.id}>
+                                @{a.username} {a.name ? `(${a.name})` : ''}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      ) : (
+                        <p className="text-[11px] text-neutral-300">
+                          Publishing as <span className="font-bold text-white">@{threadsAccounts[0].username}</span>
+                        </p>
+                      )}
+                      <p className="text-[10px] text-neutral-400">
+                        Supports text posts (up to 500 characters) and optional public image or video URLs.
+                      </p>
+                    </>
+                  )}
+                </div>
+              )}
+
               {/* Text Area */}
               <div>
                 <textarea
@@ -1516,7 +1712,9 @@ export function BufferDashboard({ user, onLogout, onGoToLanding, apiUrl, refresh
         pinterestAccounts={pinterestAccounts}
         linkedinAccounts={linkedinAccounts}
         tiktokAccounts={tiktokAccounts}
+        threadsAccounts={threadsAccounts}
         onChannelConnected={loadChannels}
+        onDisconnectThreads={handleDisconnectThreads}
       />
 
 

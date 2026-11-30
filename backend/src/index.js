@@ -44,6 +44,15 @@ import {
 	handleTikTokRefreshStatus,
 } from "./routes/tiktok.js";
 import {
+	threadsAuth,
+	threadsCallback,
+	getThreadsAccountsForUser,
+	activateThreadsAccount,
+	disconnectThreadsAccount,
+	refreshThreadsTokenHandler,
+	handleThreadsPost,
+} from "./routes/threads.js";
+import {
     handleRegister,
     handleLogin,
     handleMe,
@@ -346,6 +355,62 @@ export default {
 			(url.pathname === "/api/tiktok/refresh-status" || url.pathname === "/api/auth/tiktok/refresh-status")
 		) {
 			return await handleTikTokRefreshStatus(request, env);
+		}
+
+		// Threads OAuth Start
+		if (
+			request.method === "GET" &&
+			(url.pathname === "/api/threads/auth" || url.pathname === "/api/auth/threads/connect" || url.pathname === "/api/auth/threads")
+		) {
+			return await threadsAuth(request, env);
+		}
+
+		// Threads OAuth callback from Meta redirect
+		if (
+			request.method === "GET" &&
+			(url.pathname === "/api/threads/callback" || url.pathname === "/api/auth/threads/callback")
+		) {
+			return await threadsCallback(request, env);
+		}
+
+		// Get connected Threads accounts
+		if (
+			request.method === "GET" &&
+			(url.pathname === "/api/threads/accounts" || url.pathname === "/api/auth/threads/accounts")
+		) {
+			return await getThreadsAccountsForUser(request, env);
+		}
+
+		// Activate / Switch Threads Account
+		if (
+			request.method === "POST" &&
+			url.pathname === "/api/threads/accounts/activate"
+		) {
+			return await activateThreadsAccount(request, env);
+		}
+
+		// Disconnect Threads Account
+		if (
+			(request.method === "POST" && (url.pathname === "/api/threads/disconnect" || url.pathname === "/api/auth/threads/disconnect")) ||
+			(request.method === "DELETE" && (url.pathname === "/api/threads/accounts" || url.pathname.startsWith("/api/threads/accounts/")))
+		) {
+			return await disconnectThreadsAccount(request, env);
+		}
+
+		// Refresh Threads Token
+		if (
+			request.method === "POST" &&
+			(url.pathname === "/api/threads/token/refresh" || url.pathname === "/api/auth/threads/token/refresh")
+		) {
+			return await refreshThreadsTokenHandler(request, env);
+		}
+
+		// Post / Publish to Threads
+		if (
+			request.method === "POST" &&
+			(url.pathname === "/api/threads/post" || url.pathname === "/api/auth/threads/post")
+		) {
+			return await handleThreadsPost(request, env);
 		}
 
 		// Get Post History from D1 database
