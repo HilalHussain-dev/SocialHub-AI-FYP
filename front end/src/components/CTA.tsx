@@ -1,12 +1,15 @@
-import React from 'react';
-import { Check } from 'lucide-react';
+import React from "react"
+
+import { Check } from "lucide-react"
 
 export function CTA() {
   return (
     <section className="py-24 md:py-32 px-4">
       <div className="max-w-3xl mx-auto text-center">
         <h2 className="text-3xl md:text-5xl font-extrabold text-gray-900 tracking-tight leading-[1.08] mb-6">
-          Grow your social presence<br />with confidence
+          Grow your social presence
+          <br />
+          with confidence
         </h2>
         <p className="text-gray-500 text-lg mb-10">
           Join 267,037 creators and teams who trust Buffer every day.
@@ -20,8 +23,9 @@ export function CTA() {
           <a
             href="#register"
             onClick={(e) => {
-              e.preventDefault();
-              window.location.hash = '#register';
+              e.preventDefault()
+
+              window.location.hash = "#register"
             }}
             className="w-full sm:w-auto shrink-0 bg-[#1a1a1a] text-white text-sm font-bold px-6 py-3.5 rounded-xl hover:bg-gray-800 transition-colors whitespace-nowrap cursor-pointer"
           >
@@ -34,5 +38,5 @@ export function CTA() {
         </p>
       </div>
     </section>
-  );
+  )
 }

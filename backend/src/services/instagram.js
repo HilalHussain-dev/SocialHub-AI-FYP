@@ -177,7 +177,10 @@ export async function createInstagramMediaContainer({
     caption = "",
 }) {
     if (!imageUrl) {
-        throw new Error("Instagram requires a publicly accessible image URL. Pure text posts are not supported on Instagram.");
+        const err = new Error("Instagram requires a publicly accessible image URL. Pure text posts are not supported on Instagram.");
+        err.status = 400;
+        err.confirmedNotPublished = true;
+        throw err;
     }
 
     const baseUrl = getGraphBaseUrl(accessToken);
@@ -192,12 +195,18 @@ export async function createInstagramMediaContainer({
         method: "POST",
     });
 
-    const data = await response.json();
+    const data = await response.json().catch(() => ({}));
 
     if (!response.ok || data.error) {
-        throw new Error(
-            data.error?.message || "Failed to create Instagram media container."
+        const err = new Error(
+            data.error?.message || `Failed to create Instagram media container (HTTP ${response.status}).`
         );
+        err.status = response.status;
+        err.platformCode = data.error?.code;
+        err.errorSubcode = data.error?.error_subcode;
+        err.errorType = data.error?.type;
+        err.confirmedNotPublished = true;
+        throw err;
     }
 
     return data; // { id: "container_id" }
@@ -213,12 +222,18 @@ export async function checkInstagramContainerStatus(containerId, accessToken) {
     url.searchParams.set("access_token", accessToken);
 
     const response = await fetch(url.toString());
-    const data = await response.json();
+    const data = await response.json().catch(() => ({}));
 
     if (!response.ok || data.error) {
-        throw new Error(
-            data.error?.message || "Failed to check Instagram media status."
+        const err = new Error(
+            data.error?.message || `Failed to check Instagram media status (HTTP ${response.status}).`
         );
+        err.status = response.status;
+        err.platformCode = data.error?.code;
+        err.errorSubcode = data.error?.error_subcode;
+        err.errorType = data.error?.type;
+        err.confirmedNotPublished = true;
+        throw err;
     }
 
     return data; // { status_code: "FINISHED" | "IN_PROGRESS" | "ERROR" | "EXPIRED" }
@@ -241,12 +256,17 @@ export async function publishInstagramMedia({
         method: "POST",
     });
 
-    const data = await response.json();
+    const data = await response.json().catch(() => ({}));
 
     if (!response.ok || data.error) {
-        throw new Error(
-            data.error?.message || "Failed to publish Instagram media container."
+        const err = new Error(
+            data.error?.message || `Failed to publish Instagram media container (HTTP ${response.status}).`
         );
+        err.status = response.status;
+        err.platformCode = data.error?.code;
+        err.errorSubcode = data.error?.error_subcode;
+        err.errorType = data.error?.type;
+        throw err;
     }
 
     return data; // { id: "instagram_post_id" }
@@ -274,7 +294,9 @@ export async function publishInstagramPhotoPost({
 
     const containerId = containerResult.id;
     if (!containerId) {
-        throw new Error("Did not receive a container ID from Instagram API.");
+        const err = new Error("Did not receive a container ID from Instagram API.");
+        err.confirmedNotPublished = true;
+        throw err;
     }
 
     // 2. Poll status (single image is usually FINISHED within 1-3s, retry if IN_PROGRESS)
@@ -291,11 +313,17 @@ export async function publishInstagramPhotoPost({
             isReady = true;
             break;
         } else if (code === "ERROR") {
-            throw new Error(
+            const err = new Error(
                 statusData.status || "Instagram media container processing failed."
             );
+            err.status = 400;
+            err.confirmedNotPublished = true;
+            throw err;
         } else if (code === "EXPIRED") {
-            throw new Error("Instagram media container expired before it could be published.");
+            const err = new Error("Instagram media container expired before it could be published.");
+            err.status = 400;
+            err.confirmedNotPublished = true;
+            throw err;
         } else {
             // IN_PROGRESS: wait 1.5 seconds and retry
             await new Promise((resolve) => setTimeout(resolve, 1500));
@@ -303,7 +331,9 @@ export async function publishInstagramPhotoPost({
     }
 
     if (!isReady) {
-        throw new Error("Instagram media processing timed out. Please try again.");
+        const err = new Error("Instagram media processing timed out. Please try again.");
+        err.confirmedNotPublished = true;
+        throw err;
     }
 
     // 3. Publish container

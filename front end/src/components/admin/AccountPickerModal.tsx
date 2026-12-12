@@ -1,32 +1,32 @@
-import React, { useState } from 'react';
-import { X, Check, Loader2, ChevronRight } from 'lucide-react';
-import { FaFacebook, FaInstagram } from 'react-icons/fa6';
+import React, { useState } from "react"
+import { X, Check, Loader2, ChevronRight } from "lucide-react"
+import { FaFacebook, FaInstagram } from "react-icons/fa6"
 
 export interface FacebookPageOption {
-  id: string;
-  name: string;
-  category: string;
-  hasInstagram: boolean;
-  instagram: { id: string; username: string } | null;
+  id: string
+  name: string
+  category: string
+  hasInstagram: boolean
+  instagram: { id: string username: string } | null
 }
 
 export interface InstagramAccountOption {
-  id: string;
-  username: string;
-  name: string;
-  profile_picture_url: string | null;
-  page_name: string | null;
+  id: string
+  username: string
+  name: string
+  profile_picture_url: string | null
+  page_name: string | null
 }
 
 interface AccountPickerModalProps {
-  isOpen: boolean;
-  onClose: () => void;
-  platform: 'facebook' | 'instagram';
-  pendingKey: string;
-  facebookPages?: FacebookPageOption[];
-  instagramAccounts?: InstagramAccountOption[];
-  apiUrl: string;
-  onConnected: () => void;
+  isOpen: boolean
+  onClose: () => void
+  platform: "facebook" | "instagram"
+  pendingKey: string
+  facebookPages?: FacebookPageOption[]
+  instagramAccounts?: InstagramAccountOption[]
+  apiUrl: string
+  onConnected: () => void
 }
 
 export function AccountPickerModal({
@@ -39,78 +39,95 @@ export function AccountPickerModal({
   apiUrl,
   onConnected,
 }: AccountPickerModalProps) {
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [success, setSuccess] = useState(false)
 
-  if (!isOpen) return null;
+  if (!isOpen) return null
 
-  const isFacebook = platform === 'facebook';
-  const items = isFacebook ? facebookPages : instagramAccounts;
-  const isEmpty = items.length === 0;
+  const isFacebook = platform === "facebook"
+  const items = isFacebook ? facebookPages : instagramAccounts
+  const isEmpty = items.length === 0
 
   const handleConnect = async () => {
-    if (!selectedId) return;
-    setSaving(true);
-    setError(null);
+    if (!selectedId) return
+    setSaving(true)
+    setError(null)
 
     try {
       const endpoint = isFacebook
         ? `${apiUrl}/api/facebook/pages/select`
-        : `${apiUrl}/api/instagram/accounts/select`;
+        : `${apiUrl}/api/instagram/accounts/select`
 
       const body = isFacebook
         ? { pendingKey, pageId: selectedId }
-        : { pendingKey, accountId: selectedId };
+        : { pendingKey, accountId: selectedId }
 
       const res = await fetch(endpoint, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
-      });
+      })
 
-      const data = await res.json();
+      const data = await res.json()
 
       if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Failed to connect account.');
+        throw new Error(data.error || "Failed to connect account.")
       }
 
-      setSuccess(true);
+      setSuccess(true)
       setTimeout(() => {
-        onConnected();
-        onClose();
-      }, 1200);
+        onConnected()
+        onClose()
+      }, 1200)
     } catch (err: any) {
-      setError(err.message || 'Something went wrong.');
+      setError(err.message || "Something went wrong.")
     } finally {
-      setSaving(false);
+      setSaving(false)
     }
-  };
+  }
 
   return (
     <div
       className="fixed inset-0 z-[130] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
-      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose()
+      }}
     >
       <div className="bg-white w-full max-w-md rounded-3xl shadow-2xl border border-gray-200 overflow-hidden flex flex-col max-h-[85vh]">
         {/* Header */}
         <div className="px-6 py-5 border-b border-gray-100 flex items-center gap-3 shrink-0">
-          <div className={`w-9 h-9 rounded-xl flex items-center justify-center text-white ${isFacebook ? 'bg-[#1877F2]' : 'bg-gradient-to-tr from-[#f9ce34] via-[#ee2a7b] to-[#6228d7]'}`}>
-            {isFacebook ? <FaFacebook className="w-5 h-5" /> : <FaInstagram className="w-5 h-5" />}
+          <div
+            className={`w-9 h-9 rounded-xl flex items-center justify-center text-white ${
+              isFacebook
+                ? "bg-[#1877F2]"
+                : "bg-gradient-to-tr from-[#f9ce34] via-[#ee2a7b] to-[#6228d7]"
+            }`}
+          >
+            {isFacebook ? (
+              <FaFacebook className="w-5 h-5" />
+            ) : (
+              <FaInstagram className="w-5 h-5" />
+            )}
           </div>
           <div className="flex-1">
             <h2 className="text-sm font-bold text-gray-900">
-              {isFacebook ? 'Select a Facebook Page' : 'Select an Instagram Account'}
+              {isFacebook
+                ? "Select a Facebook Page"
+                : "Select an Instagram Account"}
             </h2>
             <p className="text-xs text-gray-400 mt-0.5">
               {isFacebook
-                ? 'Choose which page you want to connect to SocialHub AI'
-                : 'Choose which account you want to connect to SocialHub AI'}
+                ? "Choose which page you want to connect to SocialHub AI"
+                : "Choose which account you want to connect to SocialHub AI"}
             </p>
           </div>
-          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 p-1 transition">
+          <button
+            onClick={onClose}
+            className="text-gray-400 hover:text-gray-600 p-1 transition"
+          >
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -120,7 +137,9 @@ export function AccountPickerModal({
           {isEmpty ? (
             <div className="py-10 text-center text-gray-400">
               <p className="text-xs font-semibold">No accounts found.</p>
-              <p className="text-[11px] mt-1">Please reconnect and try again.</p>
+              <p className="text-[11px] mt-1">
+                Please reconnect and try again.
+              </p>
             </div>
           ) : isFacebook ? (
             facebookPages.map((page) => (
@@ -129,8 +148,8 @@ export function AccountPickerModal({
                 onClick={() => setSelectedId(page.id)}
                 className={`w-full flex items-center gap-3.5 p-3.5 rounded-2xl border-2 text-left transition cursor-pointer ${
                   selectedId === page.id
-                    ? 'border-blue-600 bg-blue-50'
-                    : 'border-gray-200 hover:border-gray-300 hover:bg-gray-50'
+                    ? "border-blue-600 bg-blue-50"
+                    : "border-gray-200 hover:border-gray-300 hover:bg-gray-50"
                 }`}
               >
                 {/* FB avatar */}
@@ -139,8 +158,12 @@ export function AccountPickerModal({
                 </div>
 
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-semibold text-gray-900 truncate">{page.name}</p>
-                  <p className="text-[11px] text-gray-400 truncate">{page.category}</p>
+                  <p className="text-sm font-semibold text-gray-900 truncate">
+                    {page.name}
+                  </p>
+                  <p className="text-[11px] text-gray-400 truncate">
+                    {page.category}
+                  </p>
                   {page.instagram && (
                     <p className="text-[11px] text-pink-500 mt-0.5 flex items-center gap-1">
                       <FaInstagram className="inline" />
@@ -149,12 +172,16 @@ export function AccountPickerModal({
                   )}
                 </div>
 
-                <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition ${
-                  selectedId === page.id
-                    ? 'border-blue-600 bg-blue-600'
-                    : 'border-gray-300'
-                }`}>
-                  {selectedId === page.id && <Check className="w-3 h-3 text-white stroke-[3]" />}
+                <div
+                  className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition ${
+                    selectedId === page.id
+                      ? "border-blue-600 bg-blue-600"
+                      : "border-gray-300"
+                  }`}
+                >
+                  {selectedId === page.id && (
+                    <Check className="w-3 h-3 text-white stroke-[3]" />
+                  )}
                 </div>
               </button>
             ))
@@ -165,22 +192,35 @@ export function AccountPickerModal({
                 onClick={() => setSelectedId(acc.id)}
                 className={`w-full flex items-center gap-3.5 p-3.5 rounded-2xl border-2 text-left transition cursor-pointer ${
                   selectedId === acc.id
-                    ? 'border-pink-500 bg-pink-50'
-                    : 'border-gray-200 hover:border-gray-300 hover:bg-gray-50'
+                    ? "border-pink-500 bg-pink-50"
+                    : "border-gray-200 hover:border-gray-300 hover:bg-gray-50"
                 }`}
               >
                 {/* IG avatar */}
-                <div className={`w-10 h-10 rounded-xl bg-gradient-to-tr from-[#f9ce34] via-[#ee2a7b] to-[#6228d7] text-white flex items-center justify-center font-bold text-base shrink-0 ${acc.profile_picture_url ? 'p-0 overflow-hidden' : ''}`}>
-                  {acc.profile_picture_url
-                    ? <img src={acc.profile_picture_url} alt={acc.username} className="w-full h-full object-cover" />
-                    : acc.username.charAt(0).toUpperCase()
-                  }
+                <div
+                  className={`w-10 h-10 rounded-xl bg-gradient-to-tr from-[#f9ce34] via-[#ee2a7b] to-[#6228d7] text-white flex items-center justify-center font-bold text-base shrink-0 ${
+                    acc.profile_picture_url ? "p-0 overflow-hidden" : ""
+                  }`}
+                >
+                  {acc.profile_picture_url ? (
+                    <img
+                      src={acc.profile_picture_url}
+                      alt={acc.username}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    acc.username.charAt(0).toUpperCase()
+                  )}
                 </div>
 
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-semibold text-gray-900 truncate">@{acc.username}</p>
+                  <p className="text-sm font-semibold text-gray-900 truncate">
+                    @{acc.username}
+                  </p>
                   {acc.name && acc.name !== acc.username && (
-                    <p className="text-[11px] text-gray-400 truncate">{acc.name}</p>
+                    <p className="text-[11px] text-gray-400 truncate">
+                      {acc.name}
+                    </p>
                   )}
                   {acc.page_name && (
                     <p className="text-[11px] text-gray-400 truncate flex items-center gap-1">
@@ -190,12 +230,16 @@ export function AccountPickerModal({
                   )}
                 </div>
 
-                <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition ${
-                  selectedId === acc.id
-                    ? 'border-pink-500 bg-pink-500'
-                    : 'border-gray-300'
-                }`}>
-                  {selectedId === acc.id && <Check className="w-3 h-3 text-white stroke-[3]" />}
+                <div
+                  className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition ${
+                    selectedId === acc.id
+                      ? "border-pink-500 bg-pink-500"
+                      : "border-gray-300"
+                  }`}
+                >
+                  {selectedId === acc.id && (
+                    <Check className="w-3 h-3 text-white stroke-[3]" />
+                  )}
                 </div>
               </button>
             ))
@@ -222,22 +266,29 @@ export function AccountPickerModal({
             disabled={!selectedId || saving || success}
             className={`flex-1 py-2.5 font-bold text-xs rounded-xl transition cursor-pointer flex items-center justify-center gap-1.5 ${
               success
-                ? 'bg-emerald-500 text-white'
+                ? "bg-emerald-500 text-white"
                 : isFacebook
-                  ? 'bg-[#1877F2] hover:bg-[#166fe5] text-white disabled:opacity-40'
-                  : 'bg-gradient-to-r from-[#f09433] to-[#bc1888] text-white disabled:opacity-40'
+                  ? "bg-[#1877F2] hover:bg-[#166fe5] text-white disabled:opacity-40"
+                  : "bg-gradient-to-r from-[#f09433] to-[#bc1888] text-white disabled:opacity-40"
             }`}
           >
             {success ? (
-              <><Check className="w-3.5 h-3.5 stroke-[3]" /> Connected!</>
+              <>
+                <Check className="w-3.5 h-3.5 stroke-[3]" /> Connected!
+              </>
             ) : saving ? (
-              <><Loader2 className="w-3.5 h-3.5 animate-spin" /> Connecting...</>
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin" /> Connecting...
+              </>
             ) : (
-              <>Connect<ChevronRight className="w-3.5 h-3.5" /></>
+              <>
+                Connect
+                <ChevronRight className="w-3.5 h-3.5" />
+              </>
             )}
           </button>
         </div>
       </div>
     </div>
-  );
+  )
 }

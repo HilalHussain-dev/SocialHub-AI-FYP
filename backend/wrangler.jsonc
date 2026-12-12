@@ -6,6 +6,12 @@
  *
  * R2 Bucket:
  *   socialhub-media
+ *
+ * Cron Triggers:
+ *   Runs every minute to process due scheduled posts
+ *
+ * Queues:
+ *   socialhub-schedule - Job queue for scheduled post publishing
  */
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
@@ -20,6 +26,7 @@
 	 * Non-secret environment variables
 	 */
 	"vars": {
+		"PUBLIC_BASE_URL": "https://socialhub-backend.hilalhussain1049.workers.dev",
 		"PINTEREST_USE_SANDBOX": "true",
 		"PINTEREST_REDIRECT_URI": "https://socialhub-backend.hilalhussain1049.workers.dev/api/pinterest/callback",
 		"TIKTOK_REDIRECT_URI": "https://socialhub-backend.hilalhussain1049.workers.dev/api/tiktok/callback",
@@ -27,6 +34,12 @@
 		"TIKTOK_SCOPES": "user.info.basic,video.publish,video.upload",
 		"THREADS_REDIRECT_URI": "https://socialhub-backend.hilalhussain1049.workers.dev/api/threads/callback",
 		"THREADS_SCOPES": "threads_basic,threads_content_publish"
+	},
+	/**
+	 * Cron Triggers - runs every minute
+	 */
+	"triggers": {
+		"crons": ["* * * * *"]
 	},
 	/**
 	 * Cloudflare D1 SQL Database
@@ -46,5 +59,25 @@
 			"binding": "socialhub_media",
 			"bucket_name": "socialhub-media"
 		}
-	]
+	],
+	/**
+	 * Cloudflare Queues - for scheduled post publishing jobs
+	 */
+	"queues": {
+		"producers": [
+			{
+				"binding": "SCHEDULE_QUEUE",
+				"queue": "socialhub-schedule"
+			}
+		],
+		"consumers": [
+			{
+				"queue": "socialhub-schedule",
+				"max_batch_size": 10,
+				"max_batch_timeout": 30,
+				"max_retries": 3,
+				"dead_letter_queue": "socialhub-schedule-dlq"
+			}
+		]
+	}
 }

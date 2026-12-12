@@ -158,15 +158,20 @@ async function uploadImageToLinkedIn(accessToken, profileUrn, imageData) {
     if (!registerResponse.ok) {
         const error = await registerResponse.json().catch(() => ({}));
         console.error("LinkedIn image registration failed:", error);
-        throw new Error(error.message || "Failed to register image upload with LinkedIn");
+        const err = new Error(error.message || `Failed to register image upload with LinkedIn (HTTP ${registerResponse.status})`);
+        err.status = registerResponse.status;
+        err.confirmedNotPublished = true;
+        throw err;
     }
 
-    const registerData = await registerResponse.json();
+    const registerData = await registerResponse.json().catch(() => ({}));
     const uploadUrl = registerData.value?.uploadMechanism?.["com.linkedin.digitalmedia.uploading.MediaUploadHttpRequest"]?.uploadUrl;
     const asset = registerData.value?.asset;
 
     if (!uploadUrl || !asset) {
-        throw new Error("LinkedIn did not return upload URL or asset URN");
+        const err = new Error("LinkedIn did not return upload URL or asset URN");
+        err.confirmedNotPublished = true;
+        throw err;
     }
 
     // Step 2: Upload the binary image data
@@ -185,7 +190,10 @@ async function uploadImageToLinkedIn(accessToken, profileUrn, imageData) {
     } else if (imageData instanceof ArrayBuffer) {
         imageBlob = new Blob([imageData], { type: "image/jpeg" });
     } else {
-        throw new Error("Unsupported image data format");
+        const err = new Error("Unsupported image data format");
+        err.status = 400;
+        err.confirmedNotPublished = true;
+        throw err;
     }
 
     const uploadResponse = await fetch(uploadUrl, {
@@ -197,7 +205,10 @@ async function uploadImageToLinkedIn(accessToken, profileUrn, imageData) {
     });
 
     if (!uploadResponse.ok) {
-        throw new Error(`Failed to upload image binary (HTTP ${uploadResponse.status})`);
+        const err = new Error(`Failed to upload image binary (HTTP ${uploadResponse.status})`);
+        err.status = uploadResponse.status;
+        err.confirmedNotPublished = true;
+        throw err;
     }
 
     return asset;
@@ -208,11 +219,17 @@ async function uploadImageToLinkedIn(accessToken, profileUrn, imageData) {
  */
 export async function publishLinkedInTextPost(accessToken, profileUrn, text) {
     if (!accessToken || !profileUrn) {
-        throw new Error("Access token and profile URN are required");
+        const err = new Error("Access token and profile URN are required");
+        err.status = 401;
+        err.confirmedNotPublished = true;
+        throw err;
     }
 
     if (!text || !text.trim()) {
-        throw new Error("Post text is required");
+        const err = new Error("Post text is required");
+        err.status = 400;
+        err.confirmedNotPublished = true;
+        throw err;
     }
 
     const payload = {
@@ -245,7 +262,9 @@ export async function publishLinkedInTextPost(accessToken, profileUrn, text) {
 
     if (!response.ok) {
         console.error(`LinkedIn text post failed (HTTP ${response.status}):`, data);
-        throw new Error(data.message || `Failed to publish LinkedIn text post (HTTP ${response.status})`);
+        const err = new Error(data.message || `Failed to publish LinkedIn text post (HTTP ${response.status})`);
+        err.status = response.status;
+        throw err;
     }
 
     return {
@@ -263,17 +282,35 @@ export async function publishLinkedInImagePost({
     text = "",
     imageFile = null,
     imageBase64 = null,
+    imageUrl = null,
 }) {
     if (!accessToken || !profileUrn) {
-        throw new Error("Access token and profile URN are required");
+        const err = new Error("Access token and profile URN are required");
+        err.status = 401;
+        err.confirmedNotPublished = true;
+        throw err;
     }
 
-    if (!imageFile && !imageBase64) {
-        throw new Error("An image is required for LinkedIn image post");
+    let imageData = imageFile || imageBase64;
+    if (!imageData && imageUrl) {
+        const imgResp = await fetch(imageUrl);
+        if (!imgResp.ok) {
+            const err = new Error(`Failed to fetch image from media URL for LinkedIn upload (HTTP ${imgResp.status})`);
+            err.status = imgResp.status;
+            err.confirmedNotPublished = true;
+            throw err;
+        }
+        imageData = await imgResp.blob();
+    }
+
+    if (!imageData) {
+        const err = new Error("An image is required for LinkedIn image post");
+        err.status = 400;
+        err.confirmedNotPublished = true;
+        throw err;
     }
 
     // Upload the image first
-    const imageData = imageFile || imageBase64;
     const imageUrn = await uploadImageToLinkedIn(accessToken, profileUrn, imageData);
 
     // Create the post with the uploaded image
@@ -313,7 +350,9 @@ export async function publishLinkedInImagePost({
 
     if (!response.ok) {
         console.error(`LinkedIn image post failed (HTTP ${response.status}):`, data);
-        throw new Error(data.message || `Failed to publish LinkedIn image post (HTTP ${response.status})`);
+        const err = new Error(data.message || `Failed to publish LinkedIn image post (HTTP ${response.status})`);
+        err.status = response.status;
+        throw err;
     }
 
     return {

@@ -238,24 +238,39 @@ export async function createThreadsMediaContainer({
     videoUrl = null,
 }) {
     if (!threadsUserId || !accessToken) {
-        throw new Error("Threads user ID and access token are required.");
+        const err = new Error("Threads user ID and access token are required.");
+        err.status = 401;
+        err.confirmedNotPublished = true;
+        throw err;
     }
 
     const normalizedType = mediaType.toUpperCase();
     const cleanText = text ? String(text).trim() : "";
 
     if (cleanText.length > THREADS_MAX_TEXT_LENGTH) {
-        throw new Error(`Threads post text cannot exceed ${THREADS_MAX_TEXT_LENGTH} characters (currently ${cleanText.length}).`);
+        const err = new Error(`Threads post text cannot exceed ${THREADS_MAX_TEXT_LENGTH} characters (currently ${cleanText.length}).`);
+        err.status = 400;
+        err.confirmedNotPublished = true;
+        throw err;
     }
 
     if (normalizedType === "TEXT" && !cleanText) {
-        throw new Error("Post text is required for a text Threads post.");
+        const err = new Error("Post text is required for a text Threads post.");
+        err.status = 400;
+        err.confirmedNotPublished = true;
+        throw err;
     }
     if (normalizedType === "IMAGE" && !imageUrl) {
-        throw new Error("A publicly accessible image URL is required for a Threads image post.");
+        const err = new Error("A publicly accessible image URL is required for a Threads image post.");
+        err.status = 400;
+        err.confirmedNotPublished = true;
+        throw err;
     }
     if (normalizedType === "VIDEO" && !videoUrl) {
-        throw new Error("A publicly accessible video URL is required for a Threads video post.");
+        const err = new Error("A publicly accessible video URL is required for a Threads video post.");
+        err.status = 400;
+        err.confirmedNotPublished = true;
+        throw err;
     }
 
     const params = new URLSearchParams();
@@ -284,7 +299,12 @@ export async function createThreadsMediaContainer({
     if (!response.ok || data.error || !data.id) {
         const msg = extractThreadsErrorMessage(data, `Failed to create Threads media container (HTTP ${response.status}).`);
         console.error(`Threads container creation failed (HTTP ${response.status}):`, msg);
-        throw new Error(msg);
+        const err = new Error(msg);
+        err.status = response.status;
+        err.platformCode = data.error?.code;
+        err.errorType = data.error?.type;
+        err.confirmedNotPublished = true;
+        throw err;
     }
 
     return { id: String(data.id) };
@@ -311,7 +331,12 @@ export async function getThreadsContainerStatus(containerId, accessToken) {
 
     if (!response.ok || data.error) {
         const msg = extractThreadsErrorMessage(data, `Failed to check Threads container status (HTTP ${response.status}).`);
-        throw new Error(msg);
+        const err = new Error(msg);
+        err.status = response.status;
+        err.platformCode = data.error?.code;
+        err.errorType = data.error?.type;
+        err.confirmedNotPublished = true;
+        throw err;
     }
 
     return data; // { id, status: "IN_PROGRESS" | "FINISHED" | "ERROR" | "EXPIRED" | "PUBLISHED", error_message? }
@@ -347,7 +372,11 @@ export async function publishThreadsContainer({
     if (!response.ok || data.error || !data.id) {
         const msg = extractThreadsErrorMessage(data, `Failed to publish Threads container (HTTP ${response.status}).`);
         console.error(`Threads publish failed (HTTP ${response.status}):`, msg);
-        throw new Error(msg);
+        const err = new Error(msg);
+        err.status = response.status;
+        err.platformCode = data.error?.code;
+        err.errorType = data.error?.type;
+        throw err;
     }
 
     return { id: String(data.id) };
@@ -423,10 +452,16 @@ export async function publishThreadsPost({
             break;
         }
         if (status === "ERROR") {
-            throw new Error(statusData.error_message || "Threads media container processing failed.");
+            const err = new Error(statusData.error_message || "Threads media container processing failed.");
+            err.status = 400;
+            err.confirmedNotPublished = true;
+            throw err;
         }
         if (status === "EXPIRED") {
-            throw new Error("Threads media container expired before it could be published.");
+            const err = new Error("Threads media container expired before it could be published.");
+            err.status = 400;
+            err.confirmedNotPublished = true;
+            throw err;
         }
 
         if (attempt < maxPollAttempts - 1) {
@@ -435,7 +470,9 @@ export async function publishThreadsPost({
     }
 
     if (!isReady) {
-        throw new Error("Threads media processing timed out. Please try again.");
+        const err = new Error("Threads media processing timed out. Please try again.");
+        err.confirmedNotPublished = true;
+        throw err;
     }
 
     // Step 3: Publish the container
