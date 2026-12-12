@@ -17,7 +17,10 @@ INSTAGRAM_REDIRECT_URI=http://localhost:8787/api/instagram/callback
 INSTAGRAM_ACCESS_TOKEN=
 INSTAGRAM_BUSINESS_ACCOUNT_ID=
 
-# Public Base URL (Optional: needed if posting local R2 images to Instagram while on localhost, e.g. via ngrok/tunnel)
+# Public Base URL (required for the queue consumer to build R2 media URLs)
+# Local dev: use your tunnel URL (e.g. ngrok) or http://localhost:8787 for local testing.
+# Production: set to your deployed Worker URL, e.g. https://your-worker.workers.dev
+# This is set automatically in wrangler.jsonc "vars" for the deployed Worker.
 PUBLIC_BASE_URL=
 
 # Pinterest App Credentials (from developers.pinterest.com)

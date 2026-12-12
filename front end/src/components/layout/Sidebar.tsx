@@ -1,28 +1,28 @@
-import React from 'react';
-import { 
-  LayoutDashboard, 
-  PenTool, 
-  BarChart3, 
-  Users, 
+import React from "react"
+import {
+  LayoutDashboard,
+  PenTool,
+  BarChart3,
+  Users,
   Calendar,
   Settings,
   HelpCircle,
-  Globe
-} from 'lucide-react';
-import { cn } from '../../lib/utils';
+  Globe,
+} from "lucide-react"
+import { cn } from "../../lib/utils"
 
 const navItems = [
-  { name: 'Dashboard', icon: LayoutDashboard, current: true },
-  { name: 'Publishing', icon: PenTool, current: false },
-  { name: 'Analytics', icon: BarChart3, current: false },
-  { name: 'Engagement', icon: Users, current: false },
-  { name: 'Calendar', icon: Calendar, current: false },
-];
+  { name: "Dashboard", icon: LayoutDashboard, current: true },
+  { name: "Publishing", icon: PenTool, current: false },
+  { name: "Analytics", icon: BarChart3, current: false },
+  { name: "Engagement", icon: Users, current: false },
+  { name: "Calendar", icon: Calendar, current: false },
+]
 
 const secondaryItems = [
-  { name: 'Settings', icon: Settings },
-  { name: 'Help & Support', icon: HelpCircle },
-];
+  { name: "Settings", icon: Settings },
+  { name: "Help & Support", icon: HelpCircle },
+]
 
 export function Sidebar() {
   return (
@@ -30,10 +30,12 @@ export function Sidebar() {
       <div className="h-16 flex items-center px-6 border-b border-slate-100">
         <div className="flex items-center gap-2 text-blue-600">
           <Globe className="w-6 h-6 stroke-[2.5]" />
-          <span className="font-bold text-xl tracking-tight text-slate-900">SocialHub AI</span>
+          <span className="font-bold text-xl tracking-tight text-slate-900">
+            SocialHub AI
+          </span>
         </div>
       </div>
-      
+
       <div className="flex-1 px-4 py-6 space-y-8 overflow-y-auto">
         <div className="space-y-1">
           {navItems.map((item) => (
@@ -41,17 +43,22 @@ export function Sidebar() {
               key={item.name}
               className={cn(
                 "w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors",
-                item.current 
-                  ? "bg-blue-50 text-blue-700" 
-                  : "hover:bg-slate-50 text-slate-600 hover:text-slate-900"
+                item.current
+                  ? "bg-blue-50 text-blue-700"
+                  : "hover:bg-slate-50 text-slate-600 hover:text-slate-900",
               )}
             >
-              <item.icon className={cn("w-5 h-5", item.current ? "text-blue-600" : "text-slate-400")} />
+              <item.icon
+                className={cn(
+                  "w-5 h-5",
+                  item.current ? "text-blue-600" : "text-slate-400",
+                )}
+              />
               {item.name}
             </button>
           ))}
         </div>
-        
+
         <div>
           <h4 className="px-3 text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">
             Workspace
@@ -76,11 +83,13 @@ export function Sidebar() {
             JD
           </div>
           <div className="flex-1 min-w-0">
-            <p className="text-sm font-semibold text-slate-900 truncate">Jane Doe</p>
+            <p className="text-sm font-semibold text-slate-900 truncate">
+              Jane Doe
+            </p>
             <p className="text-xs text-slate-500 truncate">jane@example.com</p>
           </div>
         </div>
       </div>
     </div>
-  );
+  )
 }

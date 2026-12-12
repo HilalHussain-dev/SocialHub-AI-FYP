@@ -58,6 +58,16 @@ import {
     handleMe,
     handleLogout
 } from "./routes/auth.js";
+import {
+    handleCreateSchedule,
+    handleListSchedule,
+    handleGetSchedule,
+    handleUpdateSchedule,
+    handleCancelSchedule,
+    handleDeleteSchedule,
+} from "./routes/schedule.js";
+import { processDueTargets } from "./services/scheduleDispatcher.js";
+import { consumeQueue } from "./services/scheduleConsumer.js";
 
 // Cloudflare Worker entry point for SocialHub AI
 import { handleOptions, withCors } from "./utils/cors.js";
@@ -421,6 +431,59 @@ export default {
 			return await handleGetPosts(request, env);
 		}
 
+		// =========================================================================
+		// Scheduler Engine Routes (Phase 2: Scheduler API)
+		// =========================================================================
+
+		// Cancel scheduled post
+		if (
+			request.method === "POST" &&
+			url.pathname.startsWith("/api/schedule/") &&
+			url.pathname.endsWith("/cancel")
+		) {
+			return await handleCancelSchedule(request, env);
+		}
+
+		// Create scheduled post (draft or scheduled)
+		if (
+			request.method === "POST" &&
+			(url.pathname === "/api/schedule" || url.pathname === "/api/schedule/")
+		) {
+			return await handleCreateSchedule(request, env);
+		}
+
+		// List scheduled posts (paginated, filtered)
+		if (
+			request.method === "GET" &&
+			(url.pathname === "/api/schedule" || url.pathname === "/api/schedule/")
+		) {
+			return await handleListSchedule(request, env);
+		}
+
+		// Get single scheduled post with targets and logs
+		if (
+			request.method === "GET" &&
+			url.pathname.startsWith("/api/schedule/")
+		) {
+			return await handleGetSchedule(request, env);
+		}
+
+		// Edit scheduled post
+		if (
+			(request.method === "PUT" || request.method === "PATCH") &&
+			url.pathname.startsWith("/api/schedule/")
+		) {
+			return await handleUpdateSchedule(request, env);
+		}
+
+		// Delete draft post
+		if (
+			request.method === "DELETE" &&
+			url.pathname.startsWith("/api/schedule/")
+		) {
+			return await handleDeleteSchedule(request, env);
+		}
+
 		// Serve Media from Cloudflare R2 bucket (socialhub-media)
 		if (
 			request.method === "GET" &&
@@ -456,5 +519,17 @@ export default {
 		return withCors(new Response("Not Found", {
 			status: 404,
 		}), request);
+	},
+
+	async scheduled(event, env, ctx) {
+		console.log(`[Scheduler] Cron trigger fired at ${new Date(event.scheduledTime).toISOString()}`);
+		const result = await processDueTargets(env);
+		console.log(`[Scheduler] Cron completed:`, result);
+		return result;
+	},
+
+	async queue(batch, env, ctx) {
+		console.log(`[Queue] Processing batch of ${batch.messages.length} message(s)`);
+		await consumeQueue(batch, env, ctx);
 	},
 };

@@ -1,8 +1,12 @@
-import React from 'react';
-import { PricingCards } from './PricingCards';
-import { Testimonial } from './Testimonial';
-import { FeatureComparison } from './FeatureComparison';
-import { FAQ } from './FAQ';
+import React from "react"
+
+import { PricingCards } from "./PricingCards"
+
+import { Testimonial } from "./Testimonial"
+
+import { FeatureComparison } from "./FeatureComparison"
+
+import { FAQ } from "./FAQ"
 
 export function PricingPage() {
   return (
@@ -12,11 +16,11 @@ export function PricingPage() {
           Flexible pricing for everyone
         </h1>
       </div>
-      
+
       <PricingCards />
       <Testimonial />
       <FeatureComparison />
       <FAQ />
     </div>
-  );
+  )
 }

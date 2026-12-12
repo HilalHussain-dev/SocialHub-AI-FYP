@@ -57,12 +57,17 @@ export async function publishFacebookTextPost(
         }),
     });
 
-    const data = await response.json();
+    const data = await response.json().catch(() => ({}));
 
     if (!response.ok || data.error) {
-        throw new Error(
-            data.error?.message || "Failed to publish Facebook post"
+        const err = new Error(
+            data.error?.message || `Failed to publish Facebook post (HTTP ${response.status})`
         );
+        err.status = response.status;
+        err.platformCode = data.error?.code;
+        err.errorSubcode = data.error?.error_subcode;
+        err.errorType = data.error?.type;
+        throw err;
     }
 
     return data;
@@ -92,7 +97,10 @@ export async function publishFacebookPhotoPost({
     } else if (imageUrl) {
         formData.append("url", imageUrl);
     } else {
-        throw new Error("An image file or image URL is required for a photo post.");
+        const err = new Error("An image file or image URL is required for a photo post.");
+        err.status = 400;
+        err.confirmedNotPublished = true;
+        throw err;
     }
 
     const response = await fetch(url, {
@@ -100,12 +108,17 @@ export async function publishFacebookPhotoPost({
         body: formData,
     });
 
-    const data = await response.json();
+    const data = await response.json().catch(() => ({}));
 
     if (!response.ok || data.error) {
-        throw new Error(
-            data.error?.message || "Failed to publish Facebook photo post"
+        const err = new Error(
+            data.error?.message || `Failed to publish Facebook photo post (HTTP ${response.status})`
         );
+        err.status = response.status;
+        err.platformCode = data.error?.code;
+        err.errorSubcode = data.error?.error_subcode;
+        err.errorType = data.error?.type;
+        throw err;
     }
 
     return data;

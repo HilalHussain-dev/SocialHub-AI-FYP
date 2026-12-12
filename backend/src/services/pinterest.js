@@ -91,7 +91,7 @@ export async function getPinterestUserProfile(accessToken, env) {
         },
     });
 
-    const data = await response.json();
+    const data = await response.json().catch(() => ({}));
 
     if (!response.ok || data.code) {
         console.error(`Failed to retrieve Pinterest user profile (HTTP ${response.status}): ${data.message || "Unknown error"}`);
@@ -180,7 +180,7 @@ export async function createPinterestBoard(accessToken, { name, description = ""
         }),
     });
 
-    const data = await response.json();
+    const data = await response.json().catch(() => ({}));
 
     if (!response.ok || data.code) {
         console.error(`Failed to create Pinterest board '${name}' (HTTP ${response.status}): ${data.message || "Unknown error"}`);
@@ -217,11 +217,17 @@ export async function publishPinterestPin({
     env,
 }) {
     if (!accessToken) {
-        throw new Error("Pinterest access token is required.");
+        const err = new Error("Pinterest access token is required.");
+        err.status = 401;
+        err.confirmedNotPublished = true;
+        throw err;
     }
 
     if (!boardId) {
-        throw new Error("Pinterest Board ID is required to publish a Pin.");
+        const err = new Error("Pinterest Board ID is required to publish a Pin.");
+        err.status = 400;
+        err.confirmedNotPublished = true;
+        throw err;
     }
 
     const apiBase = getPinterestApiBase(env);
@@ -260,7 +266,10 @@ export async function publishPinterestPin({
             url: imageUrl,
         };
     } else {
-        throw new Error("An image (file, base64, or image URL) is required to create a Pin on Pinterest.");
+        const err = new Error("An image (file, base64, or image URL) is required to create a Pin on Pinterest.");
+        err.status = 400;
+        err.confirmedNotPublished = true;
+        throw err;
     }
 
     const payload = {
@@ -283,7 +292,7 @@ export async function publishPinterestPin({
         body: JSON.stringify(payload),
     });
 
-    const data = await response.json();
+    const data = await response.json().catch(() => ({}));
 
     if (!response.ok || data.code) {
         let errorDetails = "";
@@ -325,6 +334,7 @@ export async function publishPinterestPin({
 
         const err = new Error(fullMsg);
         err.status = response.status;
+        if (data.code) err.platformCode = data.code;
         throw err;
     }
 

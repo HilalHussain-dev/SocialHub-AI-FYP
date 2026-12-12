@@ -209,13 +209,17 @@ export async function refreshTikTokToken(refreshToken, env) {
         body: params.toString(),
     });
 
-    const data = await response.json();
+    const data = await response.json().catch(() => ({}));
     const errorCode = data?.error?.code || data?.error_code || data?.error;
     const errorMsg = data?.error?.message || data?.error_description || data?.message;
 
     if (!response.ok || (errorCode && errorCode !== "ok" && errorCode !== 0)) {
         console.error("TikTok refresh token error response:", data);
-        throw new Error(errorMsg || `Failed to refresh TikTok access token: ${errorCode}`);
+        const err = new Error(errorMsg || `Failed to refresh TikTok access token: ${errorCode}`);
+        err.status = response.status;
+        err.platformCode = errorCode;
+        err.confirmedNotPublished = true;
+        throw err;
     }
 
     const payload = data?.data && data.data.access_token ? data.data : data;
@@ -264,7 +268,10 @@ export async function revokeTikTokToken(token, env) {
  */
 export async function getTikTokUserProfile(accessToken, env) {
     if (!accessToken) {
-        throw new Error("TikTok access token is required.");
+        const err = new Error("TikTok access token is required.");
+        err.status = 401;
+        err.confirmedNotPublished = true;
+        throw err;
     }
 
     const apiBase = getTikTokApiBase(env);
@@ -372,7 +379,10 @@ export async function initVideoPublish(accessToken, {
     isDraft = false,
 }, env) {
     if (!accessToken) {
-        throw new Error("TikTok access token is required.");
+        const err = new Error("TikTok access token is required.");
+        err.status = 401;
+        err.confirmedNotPublished = true;
+        throw err;
     }
 
     const apiBase = getTikTokApiBase(env);
@@ -417,7 +427,7 @@ export async function initVideoPublish(accessToken, {
         body: JSON.stringify(payload),
     });
 
-    const data = await response.json();
+    const data = await response.json().catch(() => ({}));
     const errorCode = data?.error?.code || data?.error;
     const errorMsg = data?.error?.message || data?.message;
 
@@ -430,6 +440,8 @@ export async function initVideoPublish(accessToken, {
         ) {
             const auditErr = new Error("unaudited_client_can_only_post_to_private_accounts");
             auditErr.code = "unaudited_client_can_only_post_to_private_accounts";
+            auditErr.status = response.status || 400;
+            auditErr.confirmedNotPublished = true;
             throw auditErr;
         }
 
@@ -456,7 +468,10 @@ export async function initVideoPublish(accessToken, {
             }, env);
         }
 
-        throw new Error(errorMsg || `TikTok video initialization failed (Code: ${errorCode})`);
+        const err = new Error(errorMsg || `TikTok video initialization failed (Code: ${errorCode})`);
+        err.status = response.status;
+        err.platformCode = errorCode;
+        throw err;
     }
 
     return {
