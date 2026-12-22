@@ -3,7 +3,6 @@ import React, { useState } from "react"
 import {
   X,
   Plus,
-  Store,
   Check,
   Loader2,
   ExternalLink,
@@ -14,10 +13,8 @@ import {
   FaFacebookF,
   FaInstagram,
   FaLinkedinIn,
-  FaYoutube,
   FaTiktok,
   FaPinterestP,
-  FaXTwitter,
 } from "react-icons/fa6"
 
 import { SiThreads } from "react-icons/si"
@@ -570,18 +567,6 @@ export function ConnectNewChannelModal({
     },
 
     {
-      id: "youtube",
-
-      name: "YouTube",
-
-      desc: "Channel",
-
-      icon: <FaYoutube className="w-5 h-5 text-white" />,
-
-      colorBg: "bg-[#FF0000]",
-    },
-
-    {
       id: "tiktok",
 
       name: "TikTok",
@@ -615,30 +600,6 @@ export function ConnectNewChannelModal({
       connectedLabel: isPinConnected
         ? `@${pinterestAccounts[0]?.username}`
         : undefined,
-    },
-
-    {
-      id: "google-business",
-
-      name: "Google Business",
-
-      desc: "Profile",
-
-      icon: <Store className="w-5 h-5 text-white" />,
-
-      colorBg: "bg-[#4285F4]",
-    },
-
-    {
-      id: "twitter",
-
-      name: "Twitter / X",
-
-      desc: "Profile",
-
-      icon: <FaXTwitter className="w-5 h-5 text-white" />,
-
-      colorBg: "bg-black text-white",
     },
 
     {

@@ -640,7 +640,20 @@ async function prepareAndValidateTarget(env, target, nowIso) {
                 throw makePrePublishError("Pinterest access token is missing or disconnected. Please reconnect.", 401);
             }
             if (target.pin_token_expires_at && new Date(target.pin_token_expires_at).getTime() <= nowMs) {
-                throw makePrePublishError("Pinterest access token has expired. Please reconnect your Pinterest account.", 401);
+                if (!target.pin_refresh_token) {
+                    throw makePrePublishError("Pinterest access token has expired. Please reconnect your Pinterest account.", 401);
+                }
+                try {
+                    const refreshed = await refreshPinterestTokenAndPersist(
+                        env.socialhub_db, target.user_id, target.account_id, target.pin_refresh_token, env
+                    );
+                    target.pin_token = refreshed.access_token;
+                } catch (refreshErr) {
+                    const err = new Error(`Pinterest access token expired and auto-refresh failed: ${refreshErr.message}`);
+                    err.status = 401;
+                    err.confirmedNotPublished = true;
+                    throw err;
+                }
             }
             const boardId = platformOptions.board_id || target.pin_default_board_id;
             if (!boardId) {
@@ -996,7 +1009,7 @@ async function processSingleMessage(message, env, ctx) {
                fb.page_access_token as fb_token,
                ig.access_token as ig_token, ig.instagram_business_id as ig_biz_id,
                li.access_token as li_token, li.linkedin_urn as li_urn, li.token_expires_at as li_token_expires_at,
-               pin.access_token as pin_token, pin.pinterest_user_id as pin_uid, pin.token_expires_at as pin_token_expires_at, pin.default_board_id as pin_default_board_id,
+               pin.access_token as pin_token, pin.pinterest_user_id as pin_uid, pin.token_expires_at as pin_token_expires_at, pin.refresh_token as pin_refresh_token, pin.default_board_id as pin_default_board_id,
                tt.access_token as tt_token, tt.open_id as tt_open_id, tt.refresh_token as tt_refresh_token, tt.token_expires_at as tt_token_expires_at, tt.refresh_token_expires_at as tt_refresh_expires_at,
                th.access_token as th_token, th.threads_user_id as th_uid, th.token_expires_at as th_token_expires_at, th.updated_at as th_updated_at
         FROM post_targets pt

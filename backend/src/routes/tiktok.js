@@ -1024,13 +1024,13 @@ export async function handleTikTokRefreshStatus(request, env) {
         }
 
         const accountsRes = await env.socialhub_db
-            .prepare("SELECT open_id, access_token, is_active FROM tiktok_accounts WHERE user_id = ?")
+            .prepare("SELECT open_id, access_token FROM tiktok_accounts WHERE user_id = ? ORDER BY updated_at DESC")
             .bind(userId)
             .all();
 
         const accounts = accountsRes?.results || [];
         const accountByOpenId = new Map(accounts.map((a) => [a.open_id, a.access_token]));
-        const fallbackToken = accounts.find((a) => a.is_active)?.access_token || accounts[0]?.access_token;
+        const fallbackToken = accounts[0]?.access_token;
 
         if (!fallbackToken) {
             return withCors(new Response(
