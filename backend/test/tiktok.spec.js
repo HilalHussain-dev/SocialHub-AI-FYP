@@ -711,7 +711,6 @@ describe("TikTok Service & Routes", () => {
                     id: "tt_1",
                     open_id: "open_id_1",
                     access_token: "act.refresh_test_token",
-                    is_active: 1,
                 });
 
                 db._store.posts.push({

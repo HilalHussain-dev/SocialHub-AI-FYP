@@ -342,6 +342,167 @@ export async function publishPinterestPin({
 }
 
 /**
+ * Refresh a Pinterest access token using a stored refresh token.
+ *
+ * Uses the same environment as the rest of the Pinterest service (getPinterestApiBase),
+ * so sandbox tokens refresh against the sandbox endpoint and production tokens refresh
+ * against api.pinterest.com — matching the environment the token was originally issued in.
+ *
+ * @param {string} refreshToken - The stored Pinterest refresh token
+ * @param {object} env          - Worker env (requires PINTEREST_APP_ID, PINTEREST_APP_SECRET)
+ * @returns {Promise<object>}   - Raw Pinterest token response:
+ *                                { access_token, refresh_token?, expires_in,
+ *                                  refresh_token_expires_in?, token_type, ... }
+ */
+export async function refreshPinterestToken(refreshToken, env) {
+    const appId = env?.PINTEREST_APP_ID;
+    const appSecret = env?.PINTEREST_APP_SECRET;
+
+    if (!appId || !appSecret) {
+        throw new Error("PINTEREST_APP_ID and PINTEREST_APP_SECRET must be configured.");
+    }
+    if (!refreshToken) {
+        throw new Error("Pinterest refresh token is missing.");
+    }
+
+    // Use getPinterestApiBase so sandbox/production environment is respected.
+    const tokenUrl = `${getPinterestApiBase(env)}/oauth/token`;
+    const basicAuth = btoa(`${appId}:${appSecret}`);
+
+    const params = new URLSearchParams();
+    params.set("grant_type", "refresh_token");
+    params.set("refresh_token", refreshToken);
+    params.set("continuous_refresh", "true"); // request rotated refresh token when supported
+
+    const response = await fetch(tokenUrl, {
+        method: "POST",
+        headers: {
+            "Authorization": `Basic ${basicAuth}`,
+            "Content-Type": "application/x-www-form-urlencoded",
+        },
+        body: params.toString(),
+    });
+
+    const data = await response.json().catch(() => ({}));
+
+    if (!response.ok || data.code || data.error) {
+        const msg = data.message || data.error_description || data.error
+            || `Pinterest token refresh failed (HTTP ${response.status})`;
+        const err = new Error(msg);
+        err.status = response.status;
+        throw err;
+    }
+
+    return data;
+}
+
+/**
+ * Refresh a Pinterest access token and atomically persist the result to D1.
+ *
+ * Concurrent-refresh safety:
+ *   The UPDATE uses `AND refresh_token = ?` as an optimistic lock. If another Worker
+ *   already refreshed and rotated the token, `changes` will be 0. In that case we
+ *   re-read the current (newer) credentials from D1 and return them.
+ *
+ * On Pinterest HTTP 401 during refresh:
+ *   We re-read D1 first. If the refresh_token stored there now differs from the one
+ *   we tried (another Worker rotated it), we return the newer credentials. If the
+ *   refresh_token is unchanged, the token is genuinely revoked and we throw.
+ *
+ * D1 write failure after rotation:
+ *   The old refresh_token is immediately invalidated by Pinterest. Continuing with an
+ *   unsaved rotated token would cause the next refresh to fail. We throw so the job
+ *   is routed to needs_reauth instead.
+ *
+ * @param {object} db               - D1 binding
+ * @param {string} userId           - Authenticated user ID
+ * @param {string} pinterestUserId  - pinterest_user_id (account_id in post_targets)
+ * @param {string} refreshToken     - The refresh token we are attempting to use
+ * @param {object} env              - Worker env
+ * @returns {Promise<{ access_token: string, token_expires_at: string }>}
+ */
+export async function refreshPinterestTokenAndPersist(db, userId, pinterestUserId, refreshToken, env) {
+    let data;
+    try {
+        data = await refreshPinterestToken(refreshToken, env);
+    } catch (refreshErr) {
+        // On HTTP 401: check whether another Worker already rotated the token.
+        if (refreshErr.status === 401) {
+            const current = await db
+                .prepare(`SELECT access_token, refresh_token, token_expires_at
+                          FROM pinterest_accounts
+                          WHERE user_id = ? AND pinterest_user_id = ?`)
+                .bind(userId, pinterestUserId)
+                .first()
+                .catch(() => null);
+
+            if (current && current.refresh_token && current.refresh_token !== refreshToken) {
+                // Another Worker rotated the token — the one we tried is stale, not revoked.
+                // Return the already-persisted newer credentials.
+                return { access_token: current.access_token, token_expires_at: current.token_expires_at };
+            }
+        }
+        // Genuine failure (revoked, invalid, or non-401 error) — propagate.
+        throw refreshErr;
+    }
+
+    const newAccessToken = data.access_token;
+    // Keep the existing refresh token if Pinterest did not rotate it.
+    const newRefreshToken = data.refresh_token || refreshToken;
+    const nowMs = Date.now();
+    // Use Pinterest-returned expiry values; fall back to 30 days (default Pinterest access token TTL).
+    const newExpiresAt = new Date(nowMs + (data.expires_in || 2592000) * 1000).toISOString();
+
+    // Atomic update with optimistic lock: WHERE refresh_token = ? prevents overwriting
+    // a token that was already rotated by a concurrent Worker.
+    let result;
+    try {
+        result = await db
+            .prepare(`UPDATE pinterest_accounts
+                      SET access_token = ?, refresh_token = ?, token_expires_at = ?,
+                          updated_at = CURRENT_TIMESTAMP
+                      WHERE user_id = ? AND pinterest_user_id = ?
+                        AND refresh_token = ?`)
+            .bind(newAccessToken, newRefreshToken, newExpiresAt,
+                  userId, pinterestUserId, refreshToken)
+            .run();
+    } catch (dbErr) {
+        // D1 write failure after a rotated token was received — the old token is now invalid.
+        // Continuing would cause the next refresh to fail. Force reconnection.
+        const err = new Error(
+            "Pinterest token was refreshed but could not be saved to the database. Please reconnect your Pinterest account."
+        );
+        err.status = 401;
+        err.confirmedNotPublished = true;
+        throw err;
+    }
+
+    if (result.meta.changes === 0) {
+        // Another Worker already refreshed and rotated this token concurrently.
+        // Re-read the current (newer) credentials and return them.
+        const current = await db
+            .prepare(`SELECT access_token, token_expires_at
+                      FROM pinterest_accounts
+                      WHERE user_id = ? AND pinterest_user_id = ?`)
+            .bind(userId, pinterestUserId)
+            .first()
+            .catch(() => null);
+
+        if (!current?.access_token) {
+            const err = new Error(
+                "Pinterest token was refreshed concurrently but the updated credentials could not be read. Please reconnect."
+            );
+            err.status = 401;
+            err.confirmedNotPublished = true;
+            throw err;
+        }
+        return { access_token: current.access_token, token_expires_at: current.token_expires_at };
+    }
+
+    return { access_token: newAccessToken, token_expires_at: newExpiresAt };
+}
+
+/**
  * Find or create a Pinterest board by name.
  * Reuses stored board ID if provided, follows bookmark pagination,
  * and creates a suffixed board once instead of generating random boards on every duplicate.

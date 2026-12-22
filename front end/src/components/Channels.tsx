@@ -3,9 +3,6 @@ import React from "react"
 import {
   FaLinkedinIn,
   FaPinterestP,
-  FaYoutube,
-  FaXTwitter,
-  FaGoogle,
   FaInstagram,
   FaTiktok,
   FaFacebookF,
@@ -47,30 +44,6 @@ const CHANNELS = [
   },
 
   {
-    name: "YouTube",
-
-    color: "#FF0000",
-
-    icon: <FaYoutube className="w-5 h-5 text-white" />,
-  },
-
-  {
-    name: "X / Twitter",
-
-    color: "#1a1a1a",
-
-    icon: <FaXTwitter className="w-4 h-4 text-white" />,
-  },
-
-  {
-    name: "Google Business",
-
-    color: "#4285F4",
-
-    icon: <FaGoogle className="w-4 h-4 text-white" />,
-  },
-
-  {
     name: "Instagram",
 
     color: "#E1306C",
@@ -108,7 +81,7 @@ export function Channels({ onSelectChannel }: ChannelsProps) {
         </h2>
 
         <p className="text-gray-500 max-w-xl mx-auto">
-          9 platforms and counting — we add new channels as they grow.
+          6 platforms and counting — we add new channels as they grow.
         </p>
       </div>
 

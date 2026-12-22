@@ -6,6 +6,10 @@
  * and platform media compatibility.
  */
 
+import {
+    refreshPinterestTokenAndPersist,
+} from './pinterest.js';
+
 export const SUPPORTED_PLATFORMS = [
     'facebook',
     'instagram',
@@ -23,9 +27,10 @@ export const SUPPORTED_PLATFORMS = [
  * @param {string} platform - Platform key
  * @param {string} accountId - Submitted account ID
  * @param {object} [platformOptions={}] - Optional platform specific settings
+ * @param {object} [env={}]           - Worker env (required for Pinterest token auto-refresh)
  * @returns {Promise<{ accountId: string, accountRef: string, platformOptions: object }>}
  */
-export async function validatePlatformTarget(db, userId, platform, accountId, platformOptions = {}) {
+export async function validatePlatformTarget(db, userId, platform, accountId, platformOptions = {}, env = {}) {
     if (!SUPPORTED_PLATFORMS.includes(platform)) {
         const error = new Error(`Platform '${platform}' is not supported. Supported platforms: ${SUPPORTED_PLATFORMS.join(', ')}.`);
         error.status = 400;
@@ -138,7 +143,7 @@ export async function validatePlatformTarget(db, userId, platform, accountId, pl
         case 'pinterest': {
             accountRecord = await db
                 .prepare(`
-                    SELECT pinterest_user_id, username, business_name, access_token, token_expires_at, default_board_id 
+                    SELECT pinterest_user_id, username, business_name, access_token, refresh_token, token_expires_at, default_board_id 
                     FROM pinterest_accounts 
                     WHERE user_id = ? AND (pinterest_user_id = ? OR id = ?)
                     LIMIT 1
@@ -159,9 +164,23 @@ export async function validatePlatformTarget(db, userId, platform, accountId, pl
             }
 
             if (accountRecord.token_expires_at && new Date(accountRecord.token_expires_at) <= now) {
-                const error = new Error(`Pinterest token for '${accountRecord.username || cleanAccountId}' expired. Please reconnect.`);
-                error.status = 400;
-                throw error;
+                if (!accountRecord.refresh_token) {
+                    const error = new Error(`Pinterest token for '${accountRecord.username || cleanAccountId}' expired. Please reconnect.`);
+                    error.status = 400;
+                    throw error;
+                }
+                try {
+                    const refreshed = await refreshPinterestTokenAndPersist(
+                        db, userId, accountRecord.pinterest_user_id, accountRecord.refresh_token, env
+                    );
+                    accountRecord.access_token = refreshed.access_token;
+                } catch (refreshErr) {
+                    const error = new Error(
+                        `Pinterest token for '${accountRecord.username || cleanAccountId}' expired and auto-refresh failed: ${refreshErr.message}`
+                    );
+                    error.status = 400;
+                    throw error;
+                }
             }
 
             // Pinterest requires a board_id
